@@ -24,8 +24,10 @@ env:
 jobs:
   build-framework:
     name: Compile ComposeApp (iOS)
-    # xcode-27 ships the iOS 27 SDK. App Store Connect rejects uploads built with the iOS 26 SDK (ITMS-90725).
-    runs-on: xcode-27
+    # The xcode-27 runner label stopped being scheduled (jobs queued forever), so use the standard
+    # macos-26 runner. From April 2027 App Store Connect requires the iOS 27 SDK (ITMS-90725);
+    # switch back to an Xcode 27 runner then.
+    runs-on: macos-26
     defaults:
       run:
         working-directory: mobile-apps/nutrimotion-cmp
@@ -45,10 +47,10 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
-      - name: Select Xcode 27.2 (iOS 27 SDK)
+      - name: Select Xcode (latest stable)
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: "27.2"
+          xcode-version: "latest-stable"
 
       - name: Link release framework (iosArm64)
         run: ./gradlew :composeApp:linkReleaseFrameworkIosArm64 --stacktrace
@@ -57,7 +59,7 @@ jobs:
     name: Archive & upload TestFlight
     needs: build-framework
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-    runs-on: xcode-27
+    runs-on: macos-26
     defaults:
       run:
         working-directory: mobile-apps/nutrimotion-cmp
@@ -74,19 +76,19 @@ jobs:
             exit 1
           fi
 
-      - name: Select Xcode 27.2 (iOS 27 SDK required by App Store Connect)
+      - name: Select Xcode (latest stable)
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: "27.2"
+          xcode-version: "latest-stable"
 
-      - name: Require the iOS 27 SDK
+      - name: Show Xcode and iOS SDK
         run: |
           xcodebuild -version
-          sdk=$(xcodebuild -showsdks | awk '/iphoneos27/{ print $NF; exit }')
-          echo "iOS device SDK: ${sdk:-none}"
+          xcodebuild -showsdks | grep -i iphoneos || true
+          sdk=$(xcodebuild -showsdks | awk '/iphoneos/{ print $NF; exit }')
           case "$sdk" in
             iphoneos27*) ;;
-            *) echo "::error::ITMS-90725: this archive must be built with the iOS 27 SDK. Found: ${sdk:-none}"; exit 1 ;;
+            *) echo "::warning::Built with ${sdk:-unknown}, not the iOS 27 SDK. App Store Connect requires iOS 27 from April 2027 (ITMS-90725)." ;;
           esac
 
       - name: Set up JDK
